@@ -1,27 +1,30 @@
 import torch
 import torch.nn as nn
 from data import vocab_size, encode
+from rope import rope
 
 class Head(nn.Module):
-    def __init__(self, n_embd, head_size):
+    def __init__(self, n_embd, head_size, use_rope=False):
         super().__init__()
         self.query = nn.Linear(n_embd, head_size, bias=False)  # what am I looking for?
         self.key   = nn.Linear(n_embd, head_size, bias=False)  # what do I offer?
         self.value = nn.Linear(n_embd, head_size, bias=False)  # what do I share?
-
+        self.use_rope = use_rope 
     def forward(self, x):
         T = x.shape[1]                                         # number of letters
         q, k, v = self.query(x), self.key(x), self.value(x)
+        if self.use_rope:
+            q, k = rope(q), rope(k)
         scores = q @ k.transpose(-2, -1) / k.shape[-1] ** 0.5  # match every Q with every K
         future = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
         scores = scores.masked_fill(future, float("-inf"))     # hide later letters
         weights = scores.softmax(dim=-1)                       # scores -> percentages
         return weights @ v, weights      
 class MultiHead(nn.Module):
-    def __init__(self, n_embd, n_head):
+    def __init__(self, n_embd, n_head,use_rope=False):
         super().__init__()
         assert n_embd % n_head == 0                      # must divide evenly
-        self.heads = nn.ModuleList([Head(n_embd, n_embd // n_head) for _ in range(n_head)])
+        self.heads = nn.ModuleList([Head(n_embd, n_embd // n_head, use_rope) for _ in range(n_head)])
         self.proj = nn.Linear(n_embd, n_embd)            # mixes the heads' notes
 
     def forward(self, x):

@@ -15,10 +15,10 @@ class MLP(nn.Module):
         return self.net(x)
     
 class Block(nn.Module):
-    def __init__(self, n_embd, n_head):
+    def __init__(self, n_embd, n_head, use_rope=False):
         super().__init__()
         self.ln1 = nn.LayerNorm(n_embd)
-        self.attn = MultiHead(n_embd, n_head)
+        self.attn = MultiHead(n_embd, n_head, use_rope)
         self.ln2 = nn.LayerNorm(n_embd)
         self.mlp = MLP(n_embd)
 
@@ -28,17 +28,19 @@ class Block(nn.Module):
         return x
     
 class GPT(nn.Module):
-    def __init__(self, vocab_size, n_embd, n_head, n_layer, block_size):
+    def __init__(self, vocab_size, n_embd, n_head, n_layer, block_size, use_rope=False):
         super().__init__()
         self.tok = nn.Embedding(vocab_size, n_embd)    # which letter is it?
-        self.pos = nn.Embedding(block_size, n_embd)    # where is it?
-        self.blocks = nn.Sequential(*[Block(n_embd, n_head) for _ in range(n_layer)])
+        self.pos = None if use_rope else nn.Embedding(block_size, n_embd)    # where is it?
+        self.blocks = nn.Sequential(*[Block(n_embd, n_head, use_rope) for _ in range(n_layer)])
         self.ln = nn.LayerNorm(n_embd)
         self.head = nn.Linear(n_embd, vocab_size)      # 32 numbers -> 65 scores
 
     def forward(self, ids):
         T = ids.shape[1]
-        x = self.tok(ids) + self.pos(torch.arange(T, device=ids.device))
+        x = self.tok(ids) 
+        if self.pos is not None:
+            x = x + self.pos(torch.arange(T, device=ids.device))
         x = self.blocks(x)
         return self.head(self.ln(x))
     
@@ -63,3 +65,7 @@ if __name__ == "__main__":
     top, idx = scores[0, -1].softmax(-1).topk(3)
     for chance, i in zip(top.tolist(), idx.tolist()):
         print(f"  next letter {decode([i])!r}: {chance:.1%}")
+    rope_gpt = GPT(vocab_size, 32, 4, 2, 64, use_rope=True)
+    print("rope gpt out:", rope_gpt(ids).shape)
+    count = lambda m: sum(p.numel() for p in m.parameters())
+    print("numbers to learn:", count(gpt), "normal vs", count(rope_gpt), "rope")

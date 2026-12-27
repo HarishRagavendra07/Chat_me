@@ -2,11 +2,14 @@ import torch
 import torch.nn.functional as F
 from data import vocab_size, get_batch, encode, decode
 from model import GPT
+import sys
+use_rope = "--rope" in sys.argv
+
 
 torch.manual_seed(0)
 device = "mps" if torch.backends.mps.is_available() else "cpu"   # use the Mac's GPU
 block_size, batch_size = 64, 32
-config = dict(vocab_size=vocab_size, n_embd=128, n_head=4, n_layer=4, block_size=block_size)
+config = dict(vocab_size=vocab_size, n_embd=128, n_head=4, n_layer=4, block_size=block_size, use_rope=use_rope)
 model = GPT(**config).to(device)
 opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
 
@@ -31,5 +34,6 @@ for step in range(2001):
     loss.backward()                                                      # 3. blame
     opt.step()                                                           # 4. improve
 
-torch.save({"config": config, "model": model.state_dict()}, "model.pt")
-print("saved model.pt")
+name = "model_rope.pt" if use_rope else "model.pt"
+torch.save({"config": config, "model": model.state_dict()}, name)
+print("saved", name)
