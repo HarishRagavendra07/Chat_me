@@ -16,11 +16,27 @@ class Head(nn.Module):
         future = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
         scores = scores.masked_fill(future, float("-inf"))     # hide later letters
         weights = scores.softmax(dim=-1)                       # scores -> percentages
-        return weights @ v, weights                            # mix the values
+        return weights @ v, weights      
+class MultiHead(nn.Module):
+    def __init__(self, n_embd, n_head):
+        super().__init__()
+        assert n_embd % n_head == 0                      # must divide evenly
+        self.heads = nn.ModuleList([Head(n_embd, n_embd // n_head) for _ in range(n_head)])
+        self.proj = nn.Linear(n_embd, n_embd)            # mixes the heads' notes
+
+    def forward(self, x):
+        out = torch.cat([h(x)[0] for h in self.heads], dim=-1)   # join side by side
+        return self.proj(out)# mix the values
+
 
 if __name__ == "__main__":
     torch.manual_seed(0)
     x = nn.Embedding(vocab_size, 32)(torch.tensor([encode("shakesp")]))
     out, weights = Head(32, 16)(x)
     print("in:", x.shape, "out:", out.shape)
-    print((weights[0] * 100).round().int())                    # attention in %
+    print((weights[0] * 100).round().int())       
+    multi = MultiHead(32, 4)
+    print("multi-head out:", multi(x).shape)
+    for i, h in enumerate(multi.heads):
+        print(f"head {i}: p looks at", (h(x)[1][0, -1] * 100).round().int().tolist())
+    
