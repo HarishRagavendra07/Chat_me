@@ -178,6 +178,36 @@ def embedding_training(ax, i):
     caption(ax, steps[i])
 
 
+def multi_head(ax, i):
+    # Real output of attention.py: how each head shares the 100 points of "p"
+    heads = [[13, 18, 13, 18, 14, 13, 12], [17, 7, 18, 13, 12, 17, 16],
+             [12, 11, 18, 14, 14, 12, 18], [8, 17, 21, 11, 22, 8, 13]]
+    colors = [BLUE, ORANGE, "#16a34a", "#9333ea"]
+    for c, ch in enumerate("shakesp"):
+        box(ax, 1.6 + c * 0.62, 4.1, 0.62, 0.5, ch, fill=INK if c == 6 else "white",
+            color="white" if c == 6 else INK, size=15)
+    for h in range(min(i, 4)):
+        y = 3.4 - h * 0.62
+        ax.text(1.45, y + 0.27, f"head {h}", ha="right", va="center", fontsize=12)
+        for c, pct in enumerate(heads[h]):
+            box(ax, 1.6 + c * 0.62, y, 0.62, 0.55, str(pct), fill=(colors[h], pct / 30), size=12)
+        ax.annotate("", (6.95, y + 0.27), (6.05, y + 0.27), arrowprops=dict(arrowstyle="->", lw=2, color=colors[h]))
+        box(ax, 7.0, y, 1.9, 0.55, "8 numbers", fill=colors[h], color="white", size=12)
+    if i == 5:
+        for c in (0, 5):
+            ax.add_patch(Rectangle((1.6 + c * 0.62, 1.5), 0.62, 3.15, fill=False, edgecolor="#dc2626", lw=4))
+    if i == 6:
+        for h in range(4):
+            box(ax, 1.8 + h * 1.6, 0.8, 1.6, 0.45, "8", fill=colors[h], color="white", size=13)
+    if i == 7:
+        box(ax, 1.8, 0.8, 6.4, 0.45, "32 numbers for p, mixed", fill=INK, color="white", size=13)
+
+    steps = ['"p" looks back at every letter, and itself', "Head 0 shares its 100 points", "Head 1 shares them differently",
+             "Head 2 has its own Q and K too", "Head 3 as well", 'Both "s" columns match: no head knows position',
+             "Join the four results: 4 × 8 = 32", "proj mixes them into one result"]
+    caption(ax, steps[i])
+
+
 if __name__ == "__main__":
     save("1_token.gif", "Token: text becomes numbers", token, 38)
     save("2_embedding.gif", "Embedding: a number becomes a profile", embedding, 30)
@@ -186,3 +216,4 @@ if __name__ == "__main__":
     save("5_rope.gif", "RoPE: position becomes rotation", rope, 56)
     save("6_quadratic.gif", "Quadratic growth: T × T", quadratic, 33, ms=200)
     save("7_embedding_training.gif", "How an ID becomes learned numbers", embedding_training, 9, ms=1600, hold=3500)
+    save("8_multi_head.gif", "Multi-head attention: four heads, one answer", multi_head, 8, ms=1800, hold=3500)
