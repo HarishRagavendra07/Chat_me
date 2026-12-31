@@ -1,3 +1,4 @@
 __pycache__/
 model.pt
 *.pt
+learning/INTERVIEW_NOTES.md
