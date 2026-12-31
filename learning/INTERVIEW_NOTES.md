@@ -8,14 +8,14 @@
 | 2 | Attention | Done |
 | 3 | Full GPT and training | Done |
 | 4 | RoPE | Done |
-| 5 | KV cache | **Not built yet**: know the idea, don't claim results |
-| 6 | Time and memory plots | **Not built yet**: know the idea, don't claim results |
+| 5 | KV cache | Done |
+| 6 | Time and memory plots | Done |
 
 ---
 
 ## 1. The project in 30 seconds
 
-> "I built a small GPT in PyTorch and trained it on Shakespeare, one character at a time. I wrote the attention myself instead of using PyTorch's built-in version. It has 4 layers, 4 heads and about 0.8 million parameters. Validation loss went from about 2.48 for a bigram baseline to 1.69 for my GPT. Then I replaced learned positions with RoPE, which brought it to 1.64 with about 8,000 fewer parameters."
+> "I built a small GPT in PyTorch and trained it on Shakespeare, one character at a time. I wrote the attention myself instead of using PyTorch's built-in version. It has 4 layers, 4 heads and about 0.8 million parameters. Validation loss went from about 2.48 for a bigram baseline to 1.69 for my GPT. Then I replaced learned positions with RoPE, which brought it to 1.64 with about 8,000 fewer parameters. I also added a KV cache, which made writing 512 characters 4.4 times faster, and measured attention's memory growing about 4 times whenever the text doubles."
 
 ### The whole flow
 
@@ -39,7 +39,10 @@ next letter: "e"
 | `rope.py` | Turns Q and K by position |
 | `model.py` | `MLP`, `Block`, `GPT` |
 | `train.py` | Training loop; add `--rope` to train with RoPE |
-| `generate.py` | Writes new text |
+| `generate.py` | Writes new text, using the KV cache |
+| `compare.py` | Tests all the models on the same text |
+| `check_cache.py` | Checks that the cache doesn't change the answers |
+| `benchmark.py` | Measures speed and memory, and draws the charts in `results/` |
 
 ---
 
@@ -57,6 +60,24 @@ next letter: "e"
 | **GPT, RoPE** | **1.43** | **1.64** | **808,513** |
 
 **Always mention the limit:** each GPT was trained once, with one seed. RoPE was better on all 100 test batches, but I'd repeat it with more seeds before making a strong claim.
+
+**KV cache speed** (`benchmark.py`, on my M1 Mac's CPU, median of 3 runs):
+
+| Characters written | No cache | With cache | Speedup |
+|---|---|---|---|
+| 64 | 0.19 s | 0.11 s | 1.7x |
+| 256 | 1.37 s | 0.47 s | 2.9x |
+| 512 | 4.30 s | 0.98 s | **4.4x** |
+
+**Growth of one attention head:**
+
+| Characters | My time | Built-in time | My memory | Built-in memory |
+|---|---|---|---|---|
+| 1,024 | 1.19 ms | 0.47 ms | 5.8 MB | 0.7 MB |
+| 2,048 | 7.12 ms | 1.43 ms | 22.0 MB | 1.3 MB |
+| 4,096 | 31.88 ms | 5.00 ms | 86.0 MB | 2.6 MB |
+
+Memory here means what PyTorch keeps after the forward pass to work out the gradients. Times change a little on each run. The speed tests use untrained models, because training doesn't affect speed.
 
 ---
 
@@ -142,7 +163,7 @@ Predict one letter, add it to the end, repeat. **Temperature** divides the score
 
 Only Q and K are turned, not V: they decide **where to look**, while V is the information itself.
 
-### KV cache (Step 5, not built yet)
+### KV cache
 **Problem:** when writing, every new letter sends all the old letters through the model again.
 **Fix:** save the K and V of old letters and work out only the new letter.
 **Cost:** memory. It grows in a straight line with text length:
@@ -152,8 +173,18 @@ Only Q and K are turned, not V: they decide **where to look**, while V is the in
 - **Prefill:** process the whole prompt once and fill the cache.
 - **Decode:** write one token at a time using the cache.
 
-### Quadratic growth (Step 6, not built yet)
+**My proof:** `check_cache.py` compares the scores with and without the cache. The biggest difference was about 0.00001, which is only rounding.
+
+**Two details that are easy to get wrong:**
+- **Position:** the new letter goes in alone, so RoPE (or the position table) must be told its real position. Otherwise it thinks every letter is at position 0.
+- **Full cache:** my model was trained on 64 characters. When the cache is full, `generate.py` starts a new one from the last 32.
+
+**A limit of my version:** it joins the old and new K and V with `torch.cat`, which copies them every time. Real systems usually reserve the space in advance.
+
+### Quadratic growth
 Every token is compared with every other: T x T. **Double the text = 4 times the attention work.** The causal mask blocks about half the pairs, but it is still quadratic.
+
+**My proof:** from 2,048 to 4,096 characters, my attention's memory went from 22 MB to 86 MB (3.9x) and its time from 7.1 ms to 31.9 ms (4.5x). PyTorch's built-in version only doubled its memory, but its time still grew 3.5x.
 
 ---
 
@@ -205,7 +236,7 @@ It rotates pairs of numbers in Q and K by an angle based on position. The dot pr
 No. It can calculate any position, but quality can drop beyond the lengths used in training.
 
 **10. What is a KV cache, and what does it cost?**
-It stores the keys and values of past tokens so they aren't recalculated for each new one. It costs memory that grows linearly with length. It is used for generation, not normal training.
+It stores the keys and values of past tokens so they aren't recalculated for each new one. It costs memory that grows linearly with length. It is used for generation, not normal training. In my test it was 4.4 times faster at 512 characters, and the gain grew with length.
 
 **11. Why isn't Q cached?**
 A query is only used when its own token is looking. Old tokens have already looked, so only the newest token's query is needed. Old K and V are needed because new tokens still look at them.
@@ -214,7 +245,7 @@ A query is only used when its own token is looking. Old tokens have already look
 Each new token still looks at all the earlier ones, so one step grows linearly and the attention work over a whole text is still quadratic. The cache removes the repeated work.
 
 **13. What does FlashAttention fix?**
-It gives the same result without storing the full T x T table, so memory grows linearly and it runs faster. The amount of computation is still quadratic.
+It gives the same result without storing the full T x T table, so memory grows linearly and it runs faster. The amount of computation is still quadratic. I saw the same pattern with PyTorch's built-in attention on my CPU: 2.6 MB instead of 86 MB at 4,096 characters.
 
 **14. How do you know your model learned something?**
 I compared it with baselines on text it never trained on: blind guessing 4.17, bigram 2.48, GPT 1.69.
@@ -224,6 +255,12 @@ There is a gap: 1.48 train against 1.69 validation. The sign to watch for is val
 
 **16. What would you improve?**
 More seeds, longer training, dropout, a BPE tokenizer, and computing all heads in one matrix operation instead of a Python loop.
+
+**17. How do you know your KV cache is correct?**
+I ran the same text with and without it and compared all the scores. They matched to within rounding. A cache should change the speed, not the answers.
+
+**18. Why is the speedup small for short texts?**
+There is little repeated work to save, and each step has a fixed cost. The longer the text, the more work the cache avoids.
 
 ---
 
