@@ -208,6 +208,31 @@ def multi_head(ax, i):
     caption(ax, steps[i])
 
 
+def cache_flow(ax, i):
+    word = "shakespere"
+    total = 7 + max(i - 1, 0)                      # letters processed so far
+    new_from = 0 if i <= 1 else total - 1          # which ones are being worked on now
+    shown = 7 if i == 0 else total
+    for c in range(shown):
+        new = i > 0 and c >= new_from
+        box(ax, 1.7 + c * 0.75, 3.7, 0.7, 0.7, word[c], fill=ORANGE if new else "white",
+            color="white" if new else INK, size=18)
+        if i > 0:
+            box(ax, 1.7 + c * 0.75, 2.2, 0.7, 0.7, "K V", fill=ORANGE if new else GREY,
+                color="white" if new else INK, size=11)
+            if new:
+                ax.annotate("", (2.05 + c * 0.75, 2.95), (2.05 + c * 0.75, 3.65),
+                            arrowprops=dict(arrowstyle="->", lw=2, color=ORANGE))
+    ax.text(1.5, 4.05, "letters", ha="right", va="center", fontsize=13)
+    ax.text(1.5, 2.55, "cache", ha="right", va="center", fontsize=13)
+    if i > 0:
+        ax.text(5, 1.4, f"worked on now: {total - new_from}     reused: {new_from}", ha="center", va="center",
+                fontsize=16, weight="bold")
+    steps = ["You type shakesp", "Prefill: work on all 7 letters once and save their K and V",
+             'Decode: only "e" is new, the other 7 are reused', 'Decode: only "r" is new', 'Decode: only "e" is new again']
+    caption(ax, steps[i])
+
+
 if __name__ == "__main__":
     save("1_token.gif", "Token: text becomes numbers", token, 38)
     save("2_embedding.gif", "Embedding: a number becomes a profile", embedding, 30)
@@ -217,3 +242,4 @@ if __name__ == "__main__":
     save("6_quadratic.gif", "Quadratic growth: T × T", quadratic, 33, ms=200)
     save("7_embedding_training.gif", "How an ID becomes learned numbers", embedding_training, 9, ms=1600, hold=3500)
     save("8_multi_head.gif", "Multi-head attention: four heads, one answer", multi_head, 8, ms=1800, hold=3500)
+    save("9_kv_cache_flow.gif", "KV cache: prefill once, then one letter at a time", cache_flow, 5, ms=2200, hold=3500)

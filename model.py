@@ -22,8 +22,8 @@ class Block(nn.Module):
         self.ln2 = nn.LayerNorm(n_embd)
         self.mlp = MLP(n_embd)
 
-    def forward(self, x):
-        x = x + self.attn(self.ln1(x))   # collect clues
+    def forward(self, x, cache=None):
+        x = x + self.attn(self.ln1(x), cache)   # collect clues
         x = x + self.mlp(self.ln2(x))    # think about them
         return x
     
@@ -36,12 +36,17 @@ class GPT(nn.Module):
         self.ln = nn.LayerNorm(n_embd)
         self.head = nn.Linear(n_embd, vocab_size)      # 32 numbers -> 65 scores
 
-    def forward(self, ids):
+    def new_cache(self):                               # one empty cache per head, per block
+        return [[{} for _ in block.attn.heads] for block in self.blocks]
+
+    def forward(self, ids, cache=None):
         T = ids.shape[1]
-        x = self.tok(ids) 
+        past = cache[0][0]["k"].shape[1] if cache and cache[0][0] else 0
+        x = self.tok(ids)
         if self.pos is not None:
-            x = x + self.pos(torch.arange(T, device=ids.device))
-        x = self.blocks(x)
+            x = x + self.pos(torch.arange(past, past + T, device=ids.device))
+        for i, block in enumerate(self.blocks):
+            x = block(x, cache[i] if cache is not None else None)
         return self.head(self.ln(x))
     
 if __name__ == "__main__":
